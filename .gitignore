@@ -1,0 +1,20 @@
+# Build & packaging outputs
+.build/
+dist/
+DerivedData/
+
+# SwiftPM / Xcode
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+
+# macOS system files
+.DS_Store
+._*
+
+# Editor temp files
+*.swp
+*~
+.vscode/
+.idea/

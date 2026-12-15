@@ -1,0 +1,25 @@
+name: macOS CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run VimKeyCore unit tests
+        run: |
+          chmod +x scripts/run_tests.sh scripts/build_app.sh
+          ./scripts/run_tests.sh
+
+      - name: Build and verify VimKey.app bundle
+        run: |
+          ./scripts/build_app.sh
+          plutil -lint dist/VimKey.app/Contents/Info.plist
+          codesign --verify --deep --strict dist/VimKey.app
