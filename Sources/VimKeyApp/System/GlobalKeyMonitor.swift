@@ -9,6 +9,21 @@ public struct CapturedKeyEvent: Sendable {
     public let physicalKey: PhysicalKeyID?
     public let modifiers: ModifierSet
     public let isFlagChangeOnly: Bool
+    public let isGlobalToggleHotkey: Bool
+
+    public init(
+        token: KeyToken?,
+        physicalKey: PhysicalKeyID?,
+        modifiers: ModifierSet,
+        isFlagChangeOnly: Bool,
+        isGlobalToggleHotkey: Bool = false
+    ) {
+        self.token = token
+        self.physicalKey = physicalKey
+        self.modifiers = modifiers
+        self.isFlagChangeOnly = isFlagChangeOnly
+        self.isGlobalToggleHotkey = isGlobalToggleHotkey
+    }
 }
 
 public enum GlobalMonitorStatus: Equatable, Sendable {
@@ -141,14 +156,15 @@ public final class GlobalKeyMonitor {
         }
 
         let listenTrusted = CGPreflightListenEventAccess()
-        fputs("[VimKey] Permission check | AXIsProcessTrusted=\(axTrusted) | ListenEventAccess=\(listenTrusted)\n", stderr)
-
         if axTrusted || listenTrusted {
             if installGlobalMonitor(preferDefaultTap: axTrusted) {
                 return
             }
             updateStatus(.needsInputMonitoringOrReadd)
         } else {
+            if status != .needsAccessibilityPermission {
+                fputs("[VimKey] Permission check | AXIsProcessTrusted=\(axTrusted) | ListenEventAccess=\(listenTrusted)\n", stderr)
+            }
             stopGlobalMonitors()
             updateStatus(.needsAccessibilityPermission)
         }
@@ -340,6 +356,14 @@ public final class GlobalKeyMonitor {
 
         guard type == .keyDown else { return nil }
 
+        // Global shortcut: Control + Option + V toggles Notch Island / Preview
+        if keyCode == UInt16(kVK_ANSI_V),
+           mods.contains(.control),
+           mods.contains(.option),
+           !mods.contains(.command) {
+            return CapturedKeyEvent(token: nil, physicalKey: phys, modifiers: mods, isFlagChangeOnly: false, isGlobalToggleHotkey: true)
+        }
+
         if mods.contains(.command) {
             return CapturedKeyEvent(token: nil, physicalKey: phys, modifiers: mods, isFlagChangeOnly: false)
         }
@@ -353,6 +377,14 @@ public final class GlobalKeyMonitor {
         let keyCode = nsEvent.keyCode
         let mods = modifierSet(from: nsEvent.modifierFlags)
         let phys = PhysicalKeyID.from(keyCode: keyCode)
+
+        if keyCode == UInt16(kVK_ANSI_V),
+           mods.contains(.control),
+           mods.contains(.option),
+           !mods.contains(.command) {
+            return CapturedKeyEvent(token: nil, physicalKey: phys, modifiers: mods, isFlagChangeOnly: false, isGlobalToggleHotkey: true)
+        }
+
         if mods.contains(.command) {
             return CapturedKeyEvent(token: nil, physicalKey: phys, modifiers: mods, isFlagChangeOnly: false)
         }

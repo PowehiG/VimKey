@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import ServiceManagement
 import SwiftUI
 import VimKeyCore
 
@@ -34,8 +35,42 @@ private enum ManualNotchOverride {
     case forceCollapsed
 }
 
+/// High-frequency transient UI interaction state isolated from `AppController`
+/// so keystroke flashes and pointer hovers never re-render the main shell or hint inspector.
+@MainActor
+public final class KeyboardInteractionState: ObservableObject {
+    @Published public var activePressedKey: PhysicalKeyID? = nil
+    @Published public var hoveredHintKeys: Set<PhysicalKeyID> = []
+    @Published public var hoveredKeyboardKey: PhysicalKeyID? = nil
+
+    private var keyFlashWorkItem: DispatchWorkItem?
+
+    public init() {}
+
+    public func flashKey(_ key: PhysicalKeyID) {
+        if activePressedKey != key {
+            activePressedKey = key
+        }
+        keyFlashWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor in
+                self?.activePressedKey = nil
+            }
+        }
+        keyFlashWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: work)
+    }
+
+    public func clearHover() {
+        if !hoveredHintKeys.isEmpty { hoveredHintKeys = [] }
+        if hoveredKeyboardKey != nil { hoveredKeyboardKey = nil }
+    }
+}
+
 @MainActor
 public final class AppController: ObservableObject {
+    public let interaction = KeyboardInteractionState()
+
     @Published public private(set) var snapshot: GrammarSnapshot
     @Published public private(set) var displayTopology: DisplayTopology
     @Published public private(set) var monitorStatus: GlobalMonitorStatus = .needsAccessibilityPermission
@@ -43,9 +78,9 @@ public final class AppController: ObservableObject {
     @Published public private(set) var isCollapsedInNotch: Bool = false
     @Published public private(set) var notchMetrics: NotchMetrics = .fallback
     @Published public private(set) var topSafeInset: CGFloat = 38
-    @Published public private(set) var activePressedKey: PhysicalKeyID? = nil
     @Published public private(set) var frontmostAppName: String = ""
     @Published public private(set) var frontmostBundleID: String = ""
+    @Published public private(set) var launchAtLogin: Bool = false
 
     @Published public var displayStyle: CompanionDisplayStyle {
         didSet {
@@ -92,10 +127,29 @@ public final class AppController: ObservableObject {
         }
     }
 
+    @Published public var recognizeInsertJKJJ: Bool {
+        didSet {
+            UserDefaults.standard.set(recognizeInsertJKJJ, forKey: DefaultsKey.recognizeInsertJKJJ)
+            engine.recognizeInsertJKJJ = recognizeInsertJKJJ
+        }
+    }
+
+    @Published public var enableGlobalNotchHotkey: Bool {
+        didSet {
+            UserDefaults.standard.set(enableGlobalNotchHotkey, forKey: DefaultsKey.enableGlobalNotchHotkey)
+        }
+    }
+
     @Published public var customAllowedBundleIDs: Set<String> {
         didSet {
             UserDefaults.standard.set(Array(customAllowedBundleIDs), forKey: DefaultsKey.customAllowedBundleIDs)
             syncWindowState(animated: true)
+        }
+    }
+
+    @Published public var customAllowedAppNames: [String: String] {
+        didSet {
+            UserDefaults.standard.set(customAllowedAppNames, forKey: DefaultsKey.customAllowedAppNames)
         }
     }
 
@@ -117,8 +171,6 @@ public final class AppController: ObservableObject {
         }
     }
 
-    @Published public var hoveredHintKeys: Set<PhysicalKeyID> = []
-    @Published public var hoveredKeyboardKey: PhysicalKeyID? = nil
     @Published public var showSettingsPopover: Bool = false
 
     private var temporarilyHiddenOnExternal: Bool = false
@@ -129,7 +181,6 @@ public final class AppController: ObservableObject {
     private let keyMonitor = GlobalKeyMonitor()
     private let windowManager = WindowManager()
     private var menuBarController: MenuBarController?
-    private var keyFlashWorkItem: DispatchWorkItem?
 
     private enum DefaultsKey {
         static let displayStyle = "VimKey.displayStyle"
@@ -137,7 +188,10 @@ public final class AppController: ObservableObject {
         static let onlyMonitorEditors = "VimKey.onlyMonitorEditors"
         static let autoRetractToNotch = "VimKey.autoRetractToNotch"
         static let floatingAlwaysOnTop = "VimKey.floatingAlwaysOnTop"
+        static let recognizeInsertJKJJ = "VimKey.recognizeInsertJKJJ"
+        static let enableGlobalNotchHotkey = "VimKey.enableGlobalNotchHotkey"
         static let customAllowedBundleIDs = "VimKey.customAllowedBundleIDs"
+        static let customAllowedAppNames = "VimKey.customAllowedAppNames"
     }
 
     public static let defaultEditorBundleIDs: Set<String> = [
@@ -197,15 +251,28 @@ public final class AppController: ObservableObject {
         let savedAlwaysOnTop = defaults.object(forKey: DefaultsKey.floatingAlwaysOnTop) != nil
             ? defaults.bool(forKey: DefaultsKey.floatingAlwaysOnTop)
             : true
+        let savedJKJJ = defaults.object(forKey: DefaultsKey.recognizeInsertJKJJ) != nil
+            ? defaults.bool(forKey: DefaultsKey.recognizeInsertJKJJ)
+            : true
+        let savedHotkey = defaults.object(forKey: DefaultsKey.enableGlobalNotchHotkey) != nil
+            ? defaults.bool(forKey: DefaultsKey.enableGlobalNotchHotkey)
+            : true
         let savedCustom = Set(defaults.stringArray(forKey: DefaultsKey.customAllowedBundleIDs) ?? [])
+        let savedNames = defaults.dictionary(forKey: DefaultsKey.customAllowedAppNames) as? [String: String] ?? [:]
 
         self.displayStyle = savedStyle
         self.themePreference = savedTheme
         self.onlyMonitorEditors = savedFilter
         self.autoRetractToNotch = savedAutoRetract
         self.floatingAlwaysOnTop = savedAlwaysOnTop
+        self.recognizeInsertJKJJ = savedJKJJ
+        self.enableGlobalNotchHotkey = savedHotkey
         self.customAllowedBundleIDs = savedCustom
+        self.customAllowedAppNames = savedNames
         self.displayTopology = displayMonitor.topology
+        self.launchAtLogin = (SMAppService.mainApp.status == .enabled)
+
+        engine.recognizeInsertJKJJ = savedJKJJ
         self.snapshot = engine.makeSnapshot()
 
         wireCallbacks()
@@ -265,7 +332,6 @@ public final class AppController: ObservableObject {
         let lowerBundle = bundleID.lowercased()
         for kw in Self.editorNameKeywords {
             if lowerName == kw || lowerName.contains(kw) || lowerBundle.contains(kw) {
-                // Avoid matching web browsers whose title or helper might contain generic words
                 if lowerBundle.contains("safari") || lowerBundle.contains("chrome") || lowerBundle.contains("firefox") || lowerBundle.contains("arc") || lowerBundle.contains("wechat") || lowerBundle.contains("finder") {
                     return false
                 }
@@ -288,10 +354,6 @@ public final class AppController: ObservableObject {
             break
         }
 
-        // Core auto-dock behavior:
-        // When "仅在编辑器与终端中监听" is ON and auto-retract is enabled (or in Notch Island style),
-        // switching to any non-editor app automatically tucks VimKey up into the MacBook notch,
-        // and switching back to an editor/terminal automatically drops it back onto the screen!
         let autoNotchEnabled = autoRetractToNotch || displayStyle == .notchIsland
         if onlyMonitorEditors && autoNotchEnabled {
             return !isFrontmostAppAnEditor
@@ -305,17 +367,24 @@ public final class AppController: ObservableObject {
         displayStyle = style
     }
 
-    public func toggleDisplayStyle() {
-        switch displayStyle {
-        case .immersive: displayStyle = .floating
-        case .floating: displayStyle = .notchIsland
-        case .notchIsland: displayStyle = .immersive
+    public func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            launchAtLogin = (SMAppService.mainApp.status == .enabled)
+        } catch {
+            launchAtLogin = (SMAppService.mainApp.status == .enabled)
+            fputs("[VimKey] Launch at login toggle failed: \(error.localizedDescription)\n", stderr)
         }
     }
 
     public func collapseToNotch() {
         localPracticeInputEnabled = false
         showSettingsPopover = false
+        interaction.clearHover()
         manualNotchOverride = .forceCollapsed
         syncWindowState(animated: true)
     }
@@ -326,6 +395,10 @@ public final class AppController: ObservableObject {
     }
 
     public func toggleNotchCollapse() {
+        if !isWindowVisible {
+            handleAppReopen()
+            return
+        }
         if isCollapsedInNotch {
             expandFromNotch()
         } else {
@@ -365,6 +438,7 @@ public final class AppController: ObservableObject {
     }
 
     public func hideCurrentWindow() {
+        interaction.clearHover()
         if displayTopology.shouldAutoShowOnBuiltIn {
             temporarilyHiddenOnExternal = true
         } else {
@@ -392,11 +466,13 @@ public final class AppController: ObservableObject {
 
     public func allowCurrentFrontmostApp() {
         guard !frontmostBundleID.isEmpty else { return }
+        customAllowedAppNames[frontmostBundleID] = frontmostAppName.isEmpty ? frontmostBundleID : frontmostAppName
         customAllowedBundleIDs.insert(frontmostBundleID)
     }
 
     public func removeCustomAllowedApp(_ bundleID: String) {
         customAllowedBundleIDs.remove(bundleID)
+        customAllowedAppNames.removeValue(forKey: bundleID)
     }
 
     public func setVimMode(_ mode: VimMode) {
@@ -416,20 +492,32 @@ public final class AppController: ObservableObject {
 
     public func simulateKey(_ token: KeyToken) {
         if let phys = token.physicalKey {
-            flashPhysicalKey(phys)
+            interaction.flashKey(phys)
         }
-        engine.process(token)
-        publishSnapshot()
+        if engine.process(token) {
+            publishSnapshot()
+        }
     }
 
     public func simulateSequence(_ tokens: [KeyToken]) {
+        var didChange = false
         for token in tokens {
-            engine.process(token)
+            if engine.process(token) {
+                didChange = true
+            }
             if let phys = token.physicalKey {
-                flashPhysicalKey(phys)
+                interaction.flashKey(phys)
             }
         }
-        publishSnapshot()
+        if didChange {
+            publishSnapshot()
+        }
+    }
+
+    /// Used strictly by offline snapshot rendering scripts for clean README hero visuals.
+    public func configurePreviewPresentation(activeAppName: String) {
+        monitorStatus = .active(backend: "Preview")
+        frontmostAppName = activeAppName
     }
 
     // MARK: - Internal Wiring
@@ -460,11 +548,14 @@ public final class AppController: ObservableObject {
             self.frontmostAppName = name
             self.frontmostBundleID = bundleID
 
-            // When switching to another app (not VimKey itself), clear manual notch override
-            // so auto-retract / auto-drop reacts immediately!
             if bundleID != Bundle.main.bundleIdentifier && bundleID != self.lastExternalBundleID {
                 self.lastExternalBundleID = bundleID
                 self.manualNotchOverride = .none
+                // Clear any half-typed partial sequence when switching apps to avoid cross-app state bleed
+                if !self.engine.sequenceTokens.isEmpty {
+                    self.engine.clearPendingSequence()
+                    self.publishSnapshot()
+                }
                 if self.isWindowVisible {
                     self.syncWindowState(animated: true)
                 }
@@ -477,43 +568,46 @@ public final class AppController: ObservableObject {
     }
 
     private func handleCapturedEvent(_ event: CapturedKeyEvent) {
-        guard isMonitoringCurrentApp else { return }
-
-        if event.isFlagChangeOnly {
-            engine.setHeldModifiers(event.modifiers)
-            publishSnapshot()
+        if event.isGlobalToggleHotkey && enableGlobalNotchHotkey {
+            toggleNotchCollapse()
             return
         }
 
-        engine.setHeldModifiers(event.modifiers)
+        guard isMonitoringCurrentApp else { return }
 
-        if let phys = event.physicalKey {
-            flashPhysicalKey(phys)
+        if event.isFlagChangeOnly {
+            let changed = engine.setHeldModifiers(event.modifiers)
+            if changed && isWindowVisible && !isCollapsedInNotch {
+                publishSnapshot()
+            }
+            return
         }
 
+        let modChanged = engine.setHeldModifiers(event.modifiers)
+
+        // Avoid waking SwiftUI animations when hidden or tucked into the notch
+        if isWindowVisible && !isCollapsedInNotch, let phys = event.physicalKey {
+            interaction.flashKey(phys)
+        }
+
+        var grammarChanged = modChanged
         if let token = event.token {
-            engine.process(token)
-            publishSnapshot()
-        } else {
-            publishSnapshot()
-        }
-    }
-
-    private func flashPhysicalKey(_ key: PhysicalKeyID) {
-        activePressedKey = key
-        keyFlashWorkItem?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            Task { @MainActor in
-                self?.activePressedKey = nil
+            if engine.process(token) {
+                grammarChanged = true
             }
         }
-        keyFlashWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24, execute: work)
+
+        if grammarChanged {
+            publishSnapshot()
+        }
     }
 
     private func publishSnapshot() {
-        snapshot = engine.makeSnapshot()
-        refreshMenuBar()
+        let updated = engine.makeSnapshot()
+        if updated != snapshot {
+            snapshot = updated
+            refreshMenuBar()
+        }
     }
 
     private func syncWindowState(animated: Bool) {
@@ -539,9 +633,10 @@ public final class AppController: ObservableObject {
 
     private func present(on screen: NSScreen, collapsed: Bool, animated: Bool) {
         let metrics = windowManager.computeNotchMetrics(for: screen)
-        notchMetrics = metrics
-        topSafeInset = windowManager.computeTopSafeInset(for: screen, style: displayStyle)
-        isCollapsedInNotch = collapsed
+        if notchMetrics != metrics { notchMetrics = metrics }
+        let safeTop = windowManager.computeTopSafeInset(for: screen, style: displayStyle)
+        if topSafeInset != safeTop { topSafeInset = safeTop }
+        if isCollapsedInNotch != collapsed { isCollapsedInNotch = collapsed }
 
         windowManager.show(
             on: screen,
@@ -551,7 +646,7 @@ public final class AppController: ObservableObject {
             acceptsKeyboardFocus: localPracticeInputEnabled,
             animated: animated
         )
-        isWindowVisible = true
+        if !isWindowVisible { isWindowVisible = true }
         refreshMenuBar()
     }
 

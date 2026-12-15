@@ -174,6 +174,39 @@ struct VimKeyCoreTestRunner {
             expect(done.lastCompleted?.sequence == ":wq", "Last completed should be :wq")
         }
 
+        runTest("Insert mode jk/jj fast chord escapes to Normal while normal typing skips snapshot churn") {
+            var engine = VimGrammarEngine()
+            engine.process(.char("i"))
+            expect(engine.makeSnapshot().mode == .insert, "Expected insert mode")
+
+            let t0 = Date(timeIntervalSince1970: 1000)
+            let changedA = engine.process(.char("h"), now: t0)
+            expect(changedA == false, "Plain insert typing should report no grammar state change")
+
+            // Slow j -> k (> 0.35s) should stay in Insert mode
+            let changedJ1 = engine.process(.char("j"), now: t0.addingTimeInterval(1.0))
+            let changedK1 = engine.process(.char("k"), now: t0.addingTimeInterval(2.0))
+            expect(changedJ1 == false && changedK1 == false, "Slow j...k should stay in insert mode")
+            expect(engine.makeSnapshot().mode == .insert, "Should remain in insert mode after slow j...k")
+
+            // Fast j -> k (< 0.35s) should escape to Normal mode!
+            _ = engine.process(.char("j"), now: t0.addingTimeInterval(3.0))
+            let escaped = engine.process(.char("k"), now: t0.addingTimeInterval(3.12))
+            expect(escaped == true, "Fast jk chord should trigger state change")
+            expect(engine.makeSnapshot().mode == .normal, "Fast jk should return to normal mode")
+            expect(engine.makeSnapshot().lastCompleted?.sequence == "jk", "Should record jk completion")
+        }
+
+        runTest("GrammarSnapshot precomputes sequencePhysicalKeys for O(1) keyboard lookup") {
+            var engine = VimGrammarEngine()
+            engine.process(.char("6"))
+            engine.process(.char("d"))
+            let snap = engine.makeSnapshot()
+            expect(snap.sequencePhysicalKeys.contains(.digit6), "Should contain digit6")
+            expect(snap.sequencePhysicalKeys.contains(.d), "Should contain d")
+            expect(snap.sequencePhysicalKeys.count == 2, "Should contain exactly 2 sequence keys")
+        }
+
         runTest("MacBook ANSI keyboard rows strictly sum to 14.5 units") {
             for (idx, row) in MacBookKeyboardLayout.mainRows.enumerated() {
                 let sum = row.reduce(0.0) { $0 + $1.widthUnits }

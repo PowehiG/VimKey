@@ -12,7 +12,7 @@ public struct HintInspectorView: View {
     public var body: some View {
         let snapshot = controller.snapshot
 
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 9) {
             // 1. Live Sequence Composer & Formula Card
             composerHeaderCard(snapshot: snapshot)
 
@@ -22,23 +22,33 @@ public struct HintInspectorView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
-            // 3. Contextual Hint Groups (Scrollable Bento Cards)
+            // 3. Contextual Hint Groups with Smooth Apple Scroll-Edge Fade
             ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 9) {
+                LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(snapshot.hintGroups) { group in
                         hintGroupCard(group)
                     }
                 }
-                .padding(.bottom, 4)
+                .padding(.top, 2)
+                .padding(.bottom, 12)
             }
+            .mask(
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 6)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 16)
+                }
+            )
 
             // 4. Compact Recent Command History Strip
             if !snapshot.recentHistory.isEmpty {
                 recentHistoryStrip(snapshot.recentHistory)
             }
         }
-        .animation(.spring(response: 0.28, dampingFraction: 0.84), value: snapshot.sequenceText)
-        .animation(.spring(response: 0.28, dampingFraction: 0.84), value: snapshot.mode)
+        .animation(.spring(response: 0.26, dampingFraction: 0.85), value: snapshot.sequenceText)
+        .animation(.spring(response: 0.26, dampingFraction: 0.85), value: snapshot.mode)
     }
 
     // MARK: - Composer Card
@@ -46,30 +56,27 @@ public struct HintInspectorView: View {
     private func composerHeaderCard(snapshot: GrammarSnapshot) -> some View {
         let modeColor = AppleTheme.color(for: snapshot.mode)
 
-        return VStack(alignment: .leading, spacing: 10) {
-            // Top badge row
-            HStack(spacing: 8) {
-                // Mode Pill
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
                 HStack(spacing: 5) {
                     Circle()
                         .fill(modeColor)
                         .frame(width: 7, height: 7)
                     Text(snapshot.mode.badgeTitle)
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(modeColor)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
                 .background {
                     Capsule().fill(modeColor.opacity(colorScheme == .dark ? 0.20 : 0.14))
                 }
 
-                // Phase Pill
                 Text(snapshot.phaseBadge)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3.5)
+                    .padding(.horizontal, 7.5)
+                    .padding(.vertical, 3)
                     .background {
                         Capsule().fill(Color.primary.opacity(0.06))
                     }
@@ -82,13 +89,13 @@ public struct HintInspectorView: View {
                     } label: {
                         HStack(spacing: 3) {
                             Text("Esc")
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                             Text("重置")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 10.5, weight: .medium))
                         }
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
+                        .padding(.horizontal, 7.5)
+                        .padding(.vertical, 3)
                         .background {
                             Capsule().fill(Color.primary.opacity(0.07))
                         }
@@ -97,21 +104,20 @@ public struct HintInspectorView: View {
                 }
             }
 
-            // Live Typed Sequence Tokens OR Command Line
             if !snapshot.commandLineText.isEmpty {
                 HStack(spacing: 8) {
                     Text(snapshot.commandLineText)
-                        .font(.system(size: 20, weight: .bold, design: .monospaced))
+                        .font(.system(size: 18, weight: .bold, design: .monospaced))
                         .foregroundStyle(modeColor)
                     RoundedRectangle(cornerRadius: 2)
                         .fill(modeColor.opacity(0.75))
-                        .frame(width: 2.5, height: 20)
+                        .frame(width: 2.5, height: 18)
                     Spacer()
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
                 .background {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(modeColor.opacity(colorScheme == .dark ? 0.14 : 0.09))
                 }
             } else if !snapshot.sequenceTokens.isEmpty {
@@ -119,36 +125,35 @@ public struct HintInspectorView: View {
                     ForEach(Array(snapshot.sequenceTokens.enumerated()), id: \.offset) { idx, token in
                         if idx > 0 {
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.system(size: 9.5, weight: .bold))
                                 .foregroundStyle(.tertiary)
                         }
                         Text(token.displayText)
-                            .font(.system(size: 17, weight: .bold, design: .monospaced))
+                            .font(.system(size: 16, weight: .bold, design: .monospaced))
                             .foregroundStyle(.primary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
                             .background {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                                     .fill(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08))
                                     .overlay {
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                                             .strokeBorder(modeColor.opacity(0.55), lineWidth: 1)
                                     }
                             }
                     }
 
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 9.5, weight: .bold))
                         .foregroundStyle(.tertiary)
 
-                    // Next expected key slot pill
                     Text("?")
-                        .font(.system(size: 15, weight: .bold, design: .monospaced))
+                        .font(.system(size: 14, weight: .bold, design: .monospaced))
                         .foregroundStyle(modeColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
                         .background {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                                 .strokeBorder(modeColor.opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
                         }
 
@@ -156,40 +161,38 @@ public struct HintInspectorView: View {
                 }
             }
 
-            // Headline + subheadline
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(snapshot.headline)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(snapshot.subheadline)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            // Grammar Formula Slots ([ 计数 ] -> [ 操作符 ] -> [ 范围 / 对象 ])
             if !snapshot.formulaSlots.isEmpty {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     ForEach(Array(snapshot.formulaSlots.enumerated()), id: \.element.id) { idx, slot in
                         if idx > 0 {
                             Image(systemName: "arrow.right")
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.system(size: 8.5, weight: .bold))
                                 .foregroundStyle(.quaternary)
                         }
                         formulaSlotChip(slot)
                     }
                 }
-                .padding(.top, 2)
+                .padding(.top, 1)
             }
         }
-        .padding(12)
+        .padding(11)
         .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
                 .fill(AppleTheme.surfaceCardFill(colorScheme: colorScheme))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
                         .strokeBorder(AppleTheme.surfaceCardStroke(colorScheme: colorScheme), lineWidth: 1)
                 }
         }
@@ -202,18 +205,19 @@ public struct HintInspectorView: View {
 
         return VStack(alignment: .leading, spacing: 1) {
             Text(slot.label)
-                .font(.system(size: 9.5, weight: .medium))
+                .font(.system(size: 9, weight: .medium))
                 .foregroundStyle(isFilled || isActive ? color : .secondary)
+                .lineLimit(1)
             Text(slot.value)
-                .font(.system(size: 11, weight: isFilled || isActive ? .semibold : .regular, design: .monospaced))
+                .font(.system(size: 10.5, weight: isFilled || isActive ? .semibold : .regular, design: .monospaced))
                 .foregroundStyle(isFilled ? .primary : (isActive ? color : .secondary))
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5.5)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4.5)
         .background {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
                 .fill(
                     isFilled
                         ? color.opacity(colorScheme == .dark ? 0.22 : 0.14)
@@ -221,10 +225,10 @@ public struct HintInspectorView: View {
                 )
                 .overlay {
                     if isActive {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: 8.5, style: .continuous)
                             .strokeBorder(color.opacity(0.6), lineWidth: 1)
                     } else if isFilled {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        RoundedRectangle(cornerRadius: 8.5, style: .continuous)
                             .strokeBorder(color.opacity(0.35), lineWidth: 0.8)
                     }
                 }
@@ -235,32 +239,32 @@ public struct HintInspectorView: View {
 
     private func completedBanner(_ item: CompletedCommand) -> some View {
         let color = AppleTheme.color(for: item.category)
-        return HStack(spacing: 8) {
+        return HStack(spacing: 7) {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 13))
+                .font(.system(size: 12.5))
                 .foregroundStyle(color)
 
             Text(item.sequence)
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(color)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(color.opacity(0.16)))
 
             Text(item.summary)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
             Spacer(minLength: 4)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 7)
         .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .fill(color.opacity(colorScheme == .dark ? 0.13 : 0.09))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .strokeBorder(color.opacity(0.28), lineWidth: 0.8)
                 }
         }
@@ -271,24 +275,24 @@ public struct HintInspectorView: View {
     private func hintGroupCard(_ group: HintGroup) -> some View {
         let catColor = AppleTheme.color(for: group.category)
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 7) {
                 Image(systemName: group.sfSymbol)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(catColor)
-                    .frame(width: 20, height: 20)
+                    .frame(width: 19, height: 19)
                     .background {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: 5.5, style: .continuous)
                             .fill(catColor.opacity(colorScheme == .dark ? 0.20 : 0.14))
                     }
 
                 Text(group.title)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.primary)
 
                 if let subtitle = group.subtitle {
                     Text("· \(subtitle)")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -296,17 +300,11 @@ public struct HintInspectorView: View {
                 Spacer()
             }
 
-            VStack(spacing: 3.5) {
+            VStack(spacing: 3) {
                 ForEach(group.hints) { hint in
                     HintRowView(
+                        interaction: controller.interaction,
                         hint: hint,
-                        onHoverChanged: { hovering in
-                            if hovering {
-                                controller.hoveredHintKeys = Set(hint.physicalKeys)
-                            } else if controller.hoveredHintKeys == Set(hint.physicalKeys) {
-                                controller.hoveredHintKeys = []
-                            }
-                        },
                         onTap: {
                             if !hint.triggerTokens.isEmpty {
                                 controller.simulateSequence(hint.triggerTokens)
@@ -316,12 +314,12 @@ public struct HintInspectorView: View {
                 }
             }
         }
-        .padding(10.5)
+        .padding(10)
         .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
                 .fill(AppleTheme.surfaceCardFill(colorScheme: colorScheme))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
                         .strokeBorder(AppleTheme.surfaceCardStroke(colorScheme: colorScheme), lineWidth: 1)
                 }
         }
@@ -373,17 +371,22 @@ public struct HintInspectorView: View {
 
 private struct HintRowView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject var interaction: KeyboardInteractionState
     @State private var isHovering: Bool = false
 
     let hint: KeyHint
-    let onHoverChanged: (Bool) -> Void
     let onTap: () -> Void
+
+    private var isMatchedByKeyboardHover: Bool {
+        guard let hoveredKey = interaction.hoveredKeyboardKey else { return false }
+        return hint.physicalKeys.contains(hoveredKey)
+    }
 
     var body: some View {
         let color = AppleTheme.color(for: hint.category)
+        let activeHighlight = isHovering || isMatchedByKeyboardHover
 
-        HStack(alignment: .center, spacing: 10) {
-            // Tactile Keycap Badge
+        HStack(alignment: .center, spacing: 9) {
             Text(hint.keyLabel)
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                 .foregroundStyle(color)
@@ -391,11 +394,11 @@ private struct HintRowView: View {
                 .padding(.vertical, 3.5)
                 .frame(minWidth: 48)
                 .background {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(color.opacity(colorScheme == .dark ? 0.18 : 0.12))
+                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                        .fill(color.opacity(colorScheme == .dark ? (activeHighlight ? 0.28 : 0.18) : (activeHighlight ? 0.20 : 0.12)))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(color.opacity(isHovering ? 0.72 : 0.30), lineWidth: 0.9)
+                            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                .strokeBorder(color.opacity(activeHighlight ? 0.78 : 0.30), lineWidth: 0.9)
                         }
                 }
 
@@ -414,25 +417,32 @@ private struct HintRowView: View {
 
             Spacer(minLength: 4)
 
-            if !hint.triggerTokens.isEmpty && isHovering {
+            if !hint.triggerTokens.isEmpty && activeHighlight {
                 Image(systemName: "arrow.turn.down.right")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(color.opacity(0.85))
                     .transition(.opacity)
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(.vertical, 4.5)
         .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isHovering ? Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05) : Color.clear)
+            RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                .fill(activeHighlight ? color.opacity(colorScheme == .dark ? 0.12 : 0.08) : Color.clear)
         }
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 9.5, style: .continuous))
         .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.14)) {
+            withAnimation(.easeOut(duration: 0.13)) {
                 isHovering = hovering
             }
-            onHoverChanged(hovering)
+            let keys = Set(hint.physicalKeys)
+            if hovering {
+                if interaction.hoveredHintKeys != keys {
+                    interaction.hoveredHintKeys = keys
+                }
+            } else if interaction.hoveredHintKeys == keys {
+                interaction.hoveredHintKeys = []
+            }
         }
         .onTapGesture {
             onTap()

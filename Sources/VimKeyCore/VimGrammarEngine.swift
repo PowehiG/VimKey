@@ -96,22 +96,31 @@ public struct VimGrammarEngine: Sendable {
     public private(set) var pendingOperator: PendingOperator? = nil
     public private(set) var count2: String = ""
     public private(set) var pendingPrefix: PendingPrefix? = nil
+    public var recognizeInsertJKJJ: Bool = true
     public private(set) var sequenceTokens: [KeyToken] = []
     public private(set) var commandLineText: String = ""
-    public private(set) var lastPressedKey: PhysicalKeyID? = nil
     public private(set) var heldModifiers: ModifierSet = []
     public private(set) var lastCompleted: CompletedCommand? = nil
     public private(set) var recentHistory: [CompletedCommand] = []
 
+    private var lastInsertChar: Character? = nil
+    private var lastInsertTimestamp: Date? = nil
+    private let insertChordWindow: TimeInterval = 0.35
+
     public init() {}
 
-    public mutating func setHeldModifiers(_ modifiers: ModifierSet) {
+    @discardableResult
+    public mutating func setHeldModifiers(_ modifiers: ModifierSet) -> Bool {
+        guard heldModifiers != modifiers else { return false }
         heldModifiers = modifiers
+        return true
     }
 
     public mutating func setMode(_ newMode: VimMode) {
         mode = newMode
         clearPendingSequence()
+        lastInsertChar = nil
+        lastInsertTimestamp = nil
         if newMode == .command {
             commandLineText = ":"
         } else if newMode == .searchForward {
@@ -127,6 +136,8 @@ public struct VimGrammarEngine: Sendable {
         mode = .normal
         clearPendingSequence()
         commandLineText = ""
+        lastInsertChar = nil
+        lastInsertTimestamp = nil
     }
 
     public mutating func clearPendingSequence() {
@@ -143,62 +154,87 @@ public struct VimGrammarEngine: Sendable {
         recentHistory = []
     }
 
-    public mutating func process(_ token: KeyToken) {
-        lastPressedKey = token.physicalKey
-
+    /// Processes a Vim keystroke and returns `true` only if grammar state changed
+    /// (allowing the UI to skip expensive snapshot rebuilds during rapid Insert typing).
+    @discardableResult
+    public mutating func process(_ token: KeyToken, now: Date = Date()) -> Bool {
         // Esc or Ctrl+[ universally returns to Normal mode and cancels pending sequence
         if token == .escape || token == .ctrl("[") || token == .ctrl("c") {
             let hadPending = !sequenceTokens.isEmpty || mode != .normal
             if hadPending {
-                let reason: String
-                if mode == .normal {
-                    reason = "取消未完成的序列"
-                } else {
-                    reason = "返回 Normal 普通模式"
-                }
+                let reason = (mode == .normal) ? "取消未完成的序列" : "返回 Normal 普通模式"
                 recordCompletion(sequence: token.displayText, summary: reason, category: .modeSwitch)
             }
             resetToNormal()
-            return
+            return hadPending
         }
 
         switch mode {
         case .normal:
             handleNormal(token)
+            return true
         case .insert:
-            handleInsert(token)
+            return handleInsert(token, now: now)
         case .replace:
-            handleReplace(token)
+            return handleReplace(token)
         case .visual, .visualLine, .visualBlock:
             handleVisual(token)
+            return true
         case .command, .searchForward, .searchBackward:
             handleCommandLine(token)
+            return true
         }
     }
 
     // MARK: - Mode Handlers
 
-    private mutating func handleInsert(_ token: KeyToken) {
+    private mutating func handleInsert(_ token: KeyToken, now: Date) -> Bool {
+        if recognizeInsertJKJJ, case .char(let c) = token {
+            if let prev = lastInsertChar,
+               let prevTime = lastInsertTimestamp,
+               prev == "j",
+               (c == "k" || c == "j"),
+               now.timeIntervalSince(prevTime) <= insertChordWindow {
+                let chord = "\(prev)\(c)"
+                recordCompletion(sequence: chord, summary: "快捷退出插入模式，返回 Normal", category: .modeSwitch)
+                resetToNormal()
+                return true
+            }
+            lastInsertChar = c
+            lastInsertTimestamp = now
+            return false
+        }
+
+        lastInsertChar = nil
+        lastInsertTimestamp = nil
+
         switch token {
         case .ctrl("w"):
             recordCompletion(sequence: "⌃W", summary: "插入模式：删除光标前一个单词", category: .operatorEdit)
+            return true
         case .ctrl("u"):
             recordCompletion(sequence: "⌃U", summary: "插入模式：删除到当前行首", category: .operatorEdit)
+            return true
         case .ctrl("o"):
             recordCompletion(sequence: "⌃O", summary: "临时切回 Normal 执行单条命令", category: .modeSwitch)
+            return true
         case .ctrl("r"):
             recordCompletion(sequence: "⌃R", summary: "插入寄存器内容", category: .action)
+            return true
         case .ctrl("n"), .ctrl("p"):
             recordCompletion(sequence: token.displayText, summary: "触发关键字自动补全", category: .action)
+            return true
         default:
-            break
+            return false
         }
     }
 
-    private mutating func handleReplace(_ token: KeyToken) {
+    private mutating func handleReplace(_ token: KeyToken) -> Bool {
         if token == .backspace {
             recordCompletion(sequence: "⌫", summary: "恢复上一处被覆盖的字符", category: .operatorEdit)
+            return true
         }
+        return false
     }
 
     private mutating func handleCommandLine(_ token: KeyToken) {
@@ -1289,7 +1325,6 @@ public struct VimGrammarEngine: Sendable {
             hintGroups: groups,
             keyHighlights: highlights,
             dimNonHighlightedKeys: true,
-            lastPressedKey: lastPressedKey,
             heldModifiers: heldModifiers,
             lastCompleted: lastCompleted,
             recentHistory: recentHistory,
@@ -1513,7 +1548,6 @@ public struct VimGrammarEngine: Sendable {
             hintGroups: groups,
             keyHighlights: highlights,
             dimNonHighlightedKeys: true,
-            lastPressedKey: lastPressedKey,
             heldModifiers: heldModifiers,
             lastCompleted: lastCompleted,
             recentHistory: recentHistory,
@@ -1585,7 +1619,6 @@ public struct VimGrammarEngine: Sendable {
                 hintGroups: groups,
                 keyHighlights: highlights,
                 dimNonHighlightedKeys: true,
-                lastPressedKey: lastPressedKey,
                 heldModifiers: heldModifiers,
                 lastCompleted: lastCompleted,
                 recentHistory: recentHistory,
@@ -1623,7 +1656,6 @@ public struct VimGrammarEngine: Sendable {
                 hintGroups: groups,
                 keyHighlights: highlights,
                 dimNonHighlightedKeys: false,
-                lastPressedKey: lastPressedKey,
                 heldModifiers: heldModifiers,
                 lastCompleted: lastCompleted,
                 recentHistory: recentHistory,
@@ -1673,7 +1705,6 @@ public struct VimGrammarEngine: Sendable {
                 hintGroups: groups,
                 keyHighlights: highlights,
                 dimNonHighlightedKeys: true,
-                lastPressedKey: lastPressedKey,
                 heldModifiers: heldModifiers,
                 lastCompleted: lastCompleted,
                 recentHistory: recentHistory,
@@ -1720,7 +1751,6 @@ public struct VimGrammarEngine: Sendable {
                 hintGroups: groups,
                 keyHighlights: highlights,
                 dimNonHighlightedKeys: true,
-                lastPressedKey: lastPressedKey,
                 heldModifiers: heldModifiers,
                 lastCompleted: lastCompleted,
                 recentHistory: recentHistory,
@@ -1758,7 +1788,6 @@ public struct VimGrammarEngine: Sendable {
                 hintGroups: groups,
                 keyHighlights: highlights,
                 dimNonHighlightedKeys: true,
-                lastPressedKey: lastPressedKey,
                 heldModifiers: heldModifiers,
                 lastCompleted: lastCompleted,
                 recentHistory: recentHistory,
@@ -1806,7 +1835,6 @@ public struct VimGrammarEngine: Sendable {
                 hintGroups: groups,
                 keyHighlights: highlights,
                 dimNonHighlightedKeys: true,
-                lastPressedKey: lastPressedKey,
                 heldModifiers: heldModifiers,
                 lastCompleted: lastCompleted,
                 recentHistory: recentHistory,
@@ -1845,7 +1873,6 @@ public struct VimGrammarEngine: Sendable {
                 hintGroups: groups,
                 keyHighlights: highlights,
                 dimNonHighlightedKeys: true,
-                lastPressedKey: lastPressedKey,
                 heldModifiers: heldModifiers,
                 lastCompleted: lastCompleted,
                 recentHistory: recentHistory,
@@ -1879,7 +1906,6 @@ public struct VimGrammarEngine: Sendable {
                 hintGroups: [group],
                 keyHighlights: buildHighlights(from: [group]),
                 dimNonHighlightedKeys: false,
-                lastPressedKey: lastPressedKey,
                 heldModifiers: heldModifiers,
                 lastCompleted: lastCompleted,
                 recentHistory: recentHistory,
@@ -1911,7 +1937,6 @@ public struct VimGrammarEngine: Sendable {
                 hintGroups: [group],
                 keyHighlights: [.escape: KeyboardKeyVisual(category: .prefix, microHint: "取消", isPrimary: false, hintTitle: "取消", hintDetail: "Esc 取消")],
                 dimNonHighlightedKeys: false,
-                lastPressedKey: lastPressedKey,
                 heldModifiers: heldModifiers,
                 lastCompleted: lastCompleted,
                 recentHistory: recentHistory,
@@ -1943,7 +1968,6 @@ public struct VimGrammarEngine: Sendable {
                 hintGroups: [group],
                 keyHighlights: buildHighlights(from: [group]),
                 dimNonHighlightedKeys: false,
-                lastPressedKey: lastPressedKey,
                 heldModifiers: heldModifiers,
                 lastCompleted: lastCompleted,
                 recentHistory: recentHistory,
@@ -1983,7 +2007,6 @@ public struct VimGrammarEngine: Sendable {
             hintGroups: groups,
             keyHighlights: highlights,
             dimNonHighlightedKeys: true,
-            lastPressedKey: lastPressedKey,
             heldModifiers: heldModifiers,
             lastCompleted: lastCompleted,
             recentHistory: recentHistory,
@@ -2031,7 +2054,6 @@ public struct VimGrammarEngine: Sendable {
             hintGroups: groups,
             keyHighlights: buildHighlights(from: groups),
             dimNonHighlightedKeys: true,
-            lastPressedKey: lastPressedKey,
             heldModifiers: heldModifiers,
             lastCompleted: lastCompleted,
             recentHistory: recentHistory,
@@ -2097,7 +2119,6 @@ public struct VimGrammarEngine: Sendable {
             hintGroups: groups,
             keyHighlights: buildHighlights(from: groups),
             dimNonHighlightedKeys: false,
-            lastPressedKey: lastPressedKey,
             heldModifiers: heldModifiers,
             lastCompleted: lastCompleted,
             recentHistory: recentHistory,
@@ -2143,7 +2164,6 @@ public struct VimGrammarEngine: Sendable {
             hintGroups: groups,
             keyHighlights: buildHighlights(from: groups),
             dimNonHighlightedKeys: false,
-            lastPressedKey: lastPressedKey,
             heldModifiers: heldModifiers,
             lastCompleted: lastCompleted,
             recentHistory: recentHistory,
@@ -2176,7 +2196,6 @@ public struct VimGrammarEngine: Sendable {
             hintGroups: [group],
             keyHighlights: buildHighlights(from: [group]),
             dimNonHighlightedKeys: false,
-            lastPressedKey: lastPressedKey,
             heldModifiers: heldModifiers,
             lastCompleted: lastCompleted,
             recentHistory: recentHistory,
@@ -2230,7 +2249,6 @@ public struct VimGrammarEngine: Sendable {
             hintGroups: groups,
             keyHighlights: buildHighlights(from: groups),
             dimNonHighlightedKeys: false,
-            lastPressedKey: lastPressedKey,
             heldModifiers: heldModifiers,
             lastCompleted: lastCompleted,
             recentHistory: recentHistory,
@@ -2297,7 +2315,6 @@ public struct VimGrammarEngine: Sendable {
             hintGroups: [group],
             keyHighlights: highlights,
             dimNonHighlightedKeys: false,
-            lastPressedKey: lastPressedKey,
             heldModifiers: heldModifiers,
             lastCompleted: lastCompleted,
             recentHistory: recentHistory,
@@ -2332,7 +2349,6 @@ public struct VimGrammarEngine: Sendable {
             hintGroups: [group],
             keyHighlights: buildHighlights(from: [group]),
             dimNonHighlightedKeys: false,
-            lastPressedKey: lastPressedKey,
             heldModifiers: heldModifiers,
             lastCompleted: lastCompleted,
             recentHistory: recentHistory,

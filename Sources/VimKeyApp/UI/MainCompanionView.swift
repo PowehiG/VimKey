@@ -220,7 +220,7 @@ public struct MainCompanionView: View {
                         }
                 }
                 .buttonStyle(.plain)
-                .help("立刻缩回上方刘海屏（不遮挡底层应用）")
+                .help("缩回上方刘海屏（全局快捷键 ⌃⌥V，不遮挡底层应用）")
 
                 // Settings Popover
                 Button {

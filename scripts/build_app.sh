@@ -75,6 +75,7 @@ build_arch() {
     -framework SwiftUI \
     -framework Carbon \
     -framework ApplicationServices \
+    -framework ServiceManagement \
     -o "$arch_dir/$APP_NAME"
 }
 

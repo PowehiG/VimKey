@@ -3,12 +3,14 @@ import VimKeyCore
 
 public struct KeyboardDeckView: View {
     @ObservedObject public var controller: AppController
+    @ObservedObject public var interaction: KeyboardInteractionState
     @Environment(\.colorScheme) private var colorScheme
 
     private let keySpacing: CGFloat = 6
 
     public init(controller: AppController) {
         self.controller = controller
+        self.interaction = controller.interaction
     }
 
     public var body: some View {
@@ -19,13 +21,15 @@ public struct KeyboardDeckView: View {
             let innerWidth = max(360, outerGeo.size.width - deckPadding * 2)
             let actualUnit = (innerWidth - keySpacing * 13) / CGFloat(MacBookKeyboardLayout.totalUnits)
             let totalRowWidth = actualUnit * CGFloat(MacBookKeyboardLayout.totalUnits) + keySpacing * 13
-            let maxRowHeightForScreen = max(38, (outerGeo.size.height - 160) / 5.70)
-            let rowHeight = max(42, min(actualUnit * 1.05, maxRowHeightForScreen))
-            let topBarHeight = max(30, rowHeight * 0.66)
+            let maxRowHeightForScreen = max(40, (outerGeo.size.height - 152) / 5.70)
+            let rowHeight = max(44, min(actualUnit * 1.12, maxRowHeightForScreen))
+            let topBarHeight = max(30, rowHeight * 0.65)
             let exactDeckHeight = topBarHeight + rowHeight * 5 + keySpacing * 5 + deckPadding * 2
 
-            VStack(alignment: .leading, spacing: 14) {
-                // Header + Interactive Quick Demos
+            VStack(alignment: .leading, spacing: 12) {
+                Spacer(minLength: 0)
+
+                // Cohesive Header anchored directly above the sculpted keyboard chassis
                 HStack(spacing: 10) {
                     Label {
                         Text("交互键盘视图")
@@ -53,9 +57,7 @@ public struct KeyboardDeckView: View {
                 }
                 .padding(.horizontal, 4)
 
-                Spacer(minLength: 0)
-
-                // Snug Sculpted MacBook Pro Keyboard Chassis (zero dead vertical space!)
+                // Sculpted MacBook Pro Keyboard Chassis
                 VStack(spacing: keySpacing) {
                     HStack(spacing: keySpacing) {
                         keycapView(
@@ -70,10 +72,10 @@ public struct KeyboardDeckView: View {
                     .frame(width: totalRowWidth)
 
                     ForEach(Array(MacBookKeyboardLayout.mainRows.enumerated()), id: \.offset) { _, row in
-                        rowView(row: row, unitWidth: actualUnit, rowHeight: rowHeight, totalWidth: totalRowWidth, snapshot: snapshot)
+                        rowView(row: row, rowHeight: rowHeight, totalWidth: totalRowWidth, snapshot: snapshot)
                     }
 
-                    bottomRowView(unitWidth: actualUnit, rowHeight: rowHeight, totalWidth: totalRowWidth, snapshot: snapshot)
+                    bottomRowView(rowHeight: rowHeight, totalWidth: totalRowWidth, snapshot: snapshot)
                 }
                 .padding(deckPadding)
                 .frame(maxWidth: .infinity)
@@ -85,10 +87,10 @@ public struct KeyboardDeckView: View {
                             RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .strokeBorder(AppleTheme.surfaceCardStroke(colorScheme: colorScheme), lineWidth: 1)
                         }
-                        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.06), radius: 14, y: 6)
+                        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.30 : 0.06), radius: 16, y: 6)
                 }
 
-                // Semantic Color Legend & Hover Preview
+                // Semantic Color Legend & Live Hover Key Inspector
                 HStack(spacing: 12) {
                     hoveredKeyCaption(snapshot: snapshot)
 
@@ -105,7 +107,7 @@ public struct KeyboardDeckView: View {
                 }
                 .padding(.horizontal, 4)
 
-                // Bottom Vim Grammar Quick Cheat Strip (uses space intentionally & cleanly)
+                // Bottom Vim Grammar Quick Cheat Strip
                 vimGrammarQuickStrip()
 
                 Spacer(minLength: 0)
@@ -171,7 +173,7 @@ public struct KeyboardDeckView: View {
                     .lineLimit(1)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.vertical, 8.5)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
@@ -187,7 +189,6 @@ public struct KeyboardDeckView: View {
 
     private func rowView(
         row: [KeyboardKeySpec],
-        unitWidth: CGFloat,
         rowHeight: CGFloat,
         totalWidth: CGFloat,
         snapshot: GrammarSnapshot
@@ -206,17 +207,15 @@ public struct KeyboardDeckView: View {
     }
 
     private func bottomRowView(
-        unitWidth: CGFloat,
         rowHeight: CGFloat,
         totalWidth: CGFloat,
         snapshot: GrammarSnapshot
     ) -> some View {
-        // 7 left keys + 3 arrow columns = 10 columns -> 9 gaps
         let gapTotal = keySpacing * 9
         let available = max(100, totalWidth - gapTotal)
         let totalUnits = MacBookKeyboardLayout.totalUnits
         let arrowColWidth = available * CGFloat(1.0 / totalUnits)
-        let halfArrowHeight = max(14, (rowHeight - 3) / 2.0)
+        let halfArrowHeight = max(16, (rowHeight - 3) / 2.0)
 
         return HStack(spacing: keySpacing) {
             ForEach(MacBookKeyboardLayout.bottomLeftKeys) { spec in
@@ -224,7 +223,6 @@ public struct KeyboardDeckView: View {
                 keycapView(spec: spec, width: w, height: rowHeight, snapshot: snapshot)
             }
 
-            // Inverted-T Left Arrow (half-height bottom-aligned like modern MacBook Pro!)
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 keycapView(
@@ -237,7 +235,6 @@ public struct KeyboardDeckView: View {
             }
             .frame(width: arrowColWidth, height: rowHeight)
 
-            // Inverted-T Stacked Up / Down Arrows
             VStack(spacing: 3) {
                 keycapView(
                     spec: MacBookKeyboardLayout.upArrowKey,
@@ -256,7 +253,6 @@ public struct KeyboardDeckView: View {
             }
             .frame(width: arrowColWidth, height: rowHeight)
 
-            // Inverted-T Right Arrow
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 keycapView(
@@ -274,7 +270,6 @@ public struct KeyboardDeckView: View {
 
     private func touchBarStrip(snapshot: GrammarSnapshot, height: CGFloat) -> some View {
         HStack(spacing: 10) {
-            // Modifier status pills
             HStack(spacing: 5) {
                 modifierChip("⇧ Shift", active: snapshot.heldModifiers.contains(.shift))
                 modifierChip("⌃ Ctrl", active: snapshot.heldModifiers.contains(.control))
@@ -299,7 +294,7 @@ public struct KeyboardDeckView: View {
                         )
                 }
             } else {
-                Text("点击任意键帽可直接模拟 Vim 按键")
+                Text("点击任意键帽可直接模拟输入 · 按住 ⌃ 查看 Control 快捷键层")
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
@@ -360,22 +355,22 @@ public struct KeyboardDeckView: View {
         compactArrow: Bool = false
     ) -> some View {
         let visual = snapshot.keyHighlights[spec.id]
-        let isPressed = controller.activePressedKey == spec.id
+        let isPressed = interaction.activePressedKey == spec.id
             || (spec.id == .leftShift && snapshot.heldModifiers.contains(.shift))
             || (spec.id == .rightShift && snapshot.heldModifiers.contains(.shift))
             || (spec.id == .control && snapshot.heldModifiers.contains(.control))
             || (spec.id == .option && snapshot.heldModifiers.contains(.option))
             || (spec.id == .leftCommand && snapshot.heldModifiers.contains(.command))
-        let isHoveredFromHint = controller.hoveredHintKeys.contains(spec.id)
-        let isHoveredDirectly = controller.hoveredKeyboardKey == spec.id
-        let isSequenceMember = snapshot.sequenceTokens.contains(where: { $0.physicalKey == spec.id })
+        let isHoveredFromHint = interaction.hoveredHintKeys.contains(spec.id)
+        let isHoveredDirectly = interaction.hoveredKeyboardKey == spec.id
+        let isSequenceMember = snapshot.sequencePhysicalKeys.contains(spec.id)
         let shouldDim = snapshot.dimNonHighlightedKeys
             && visual == nil
             && !isPressed
             && !isSequenceMember
             && !isHoveredFromHint
 
-        return KeycapCell(
+        return EquatableKeycapCell(
             spec: spec,
             width: width,
             height: height,
@@ -387,13 +382,17 @@ public struct KeyboardDeckView: View {
             isHoveredDirectly: isHoveredDirectly,
             isDimmed: shouldDim,
             shiftHeld: snapshot.heldModifiers.contains(.shift),
-            controlHeld: snapshot.heldModifiers.contains(.control)
+            controlHeld: snapshot.heldModifiers.contains(.control),
+            colorScheme: colorScheme
         )
+        .equatable()
         .onHover { hovering in
             if hovering {
-                controller.hoveredKeyboardKey = spec.id
-            } else if controller.hoveredKeyboardKey == spec.id {
-                controller.hoveredKeyboardKey = nil
+                if interaction.hoveredKeyboardKey != spec.id {
+                    interaction.hoveredKeyboardKey = spec.id
+                }
+            } else if interaction.hoveredKeyboardKey == spec.id {
+                interaction.hoveredKeyboardKey = nil
             }
         }
         .onTapGesture {
@@ -402,7 +401,6 @@ public struct KeyboardDeckView: View {
     }
 
     private func triggerKeycapTap(spec: KeyboardKeySpec, visual: KeyboardKeyVisual?, snapshot: GrammarSnapshot) {
-        // Support clicking Control + letter when in Control overlay, or Shift when hint requires Shift
         if (snapshot.heldModifiers.contains(.control) || (visual?.requiresControl == true)),
            let letter = spec.id.baseLetter {
             controller.simulateKey(.ctrl(letter))
@@ -421,7 +419,7 @@ public struct KeyboardDeckView: View {
 
     @ViewBuilder
     private func hoveredKeyCaption(snapshot: GrammarSnapshot) -> some View {
-        if let hovered = controller.hoveredKeyboardKey, let visual = snapshot.keyHighlights[hovered] {
+        if let hovered = interaction.hoveredKeyboardKey, let visual = snapshot.keyHighlights[hovered] {
             HStack(spacing: 6) {
                 Circle()
                     .fill(AppleTheme.color(for: visual.category))
@@ -435,7 +433,7 @@ public struct KeyboardDeckView: View {
             }
             .transition(.opacity)
         } else {
-            Text(snapshot.dimNonHighlightedKeys ? "高亮按键为当前语法的推荐后继键" : "高亮按键为当前模式的高频 Vim 入口键")
+            Text(snapshot.dimNonHighlightedKeys ? "高亮按键为当前语法的推荐后继键（悬停右侧卡片可联动点亮）" : "高亮按键为当前模式的高频 Vim 入口键")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -454,9 +452,7 @@ public struct KeyboardDeckView: View {
     }
 }
 
-private struct KeycapCell: View {
-    @Environment(\.colorScheme) private var colorScheme
-
+private struct EquatableKeycapCell: View, Equatable {
     let spec: KeyboardKeySpec
     let width: CGFloat
     let height: CGFloat
@@ -469,6 +465,7 @@ private struct KeycapCell: View {
     let isDimmed: Bool
     let shiftHeld: Bool
     let controlHeld: Bool
+    let colorScheme: ColorScheme
 
     private var isModifierKey: Bool {
         if case .modifier = spec.labelStyle { return true }
@@ -482,12 +479,11 @@ private struct KeycapCell: View {
     }
 
     private var cornerRadius: CGFloat {
-        compactArrow ? 5.5 : 8.5
+        compactArrow ? 5.5 : 9.0
     }
 
     var body: some View {
         ZStack {
-            // Base tactile keycap
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(backgroundFill)
                 .shadow(
@@ -497,16 +493,14 @@ private struct KeycapCell: View {
                     y: isPressed ? 0.5 : 1.5
                 )
 
-            // Semantic glow overlay & crisp border
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .strokeBorder(borderColor, lineWidth: borderWidth)
 
-            // Top specular bevel (Apple keycap feel)
             if !isPressed {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
-                            colors: [Color.white.opacity(colorScheme == .dark ? 0.16 : 0.7), .clear],
+                            colors: [Color.white.opacity(colorScheme == .dark ? 0.16 : 0.72), .clear],
                             startPoint: .top,
                             endPoint: .center
                         ),
@@ -514,18 +508,17 @@ private struct KeycapCell: View {
                     )
             }
 
-            // Key legends + micro-hint
             keyContent
-                .padding(.horizontal, compactArrow ? 2 : 5)
-                .padding(.vertical, compactArrow ? 1 : 4)
+                .padding(.horizontal, compactArrow ? 3 : 5.5)
+                .padding(.vertical, compactArrow ? 1.5 : 4)
         }
         .frame(width: width, height: height)
         .opacity(isDimmed ? 0.34 : 1.0)
         .scaleEffect(isPressed ? 0.94 : (isHoveredFromHint ? 1.045 : (isHoveredDirectly ? 1.02 : 1.0)))
         .offset(y: isPressed ? 1.5 : 0)
-        .animation(.spring(response: 0.18, dampingFraction: 0.72), value: isPressed)
-        .animation(.easeOut(duration: 0.16), value: isHoveredFromHint)
-        .animation(.easeOut(duration: 0.18), value: isDimmed)
+        .animation(.spring(response: 0.17, dampingFraction: 0.74), value: isPressed)
+        .animation(.easeOut(duration: 0.15), value: isHoveredFromHint)
+        .animation(.easeOut(duration: 0.17), value: isDimmed)
         .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 
@@ -553,17 +546,17 @@ private struct KeycapCell: View {
 
     private var borderColor: Color {
         if isPressed {
-            return Color.white.opacity(0.65)
+            return Color.white.opacity(0.68)
         }
         if isHoveredFromHint, let accent = accentColor {
             return accent.opacity(0.95)
         }
         if let visual {
             let accent = AppleTheme.color(for: visual.category)
-            return accent.opacity(visual.isPrimary ? 0.72 : 0.42)
+            return accent.opacity(visual.isPrimary ? 0.74 : 0.42)
         }
         if isSequenceMember {
-            return Color(nsColor: .systemOrange).opacity(0.82)
+            return Color(nsColor: .systemOrange).opacity(0.84)
         }
         return AppleTheme.keycapBorder(colorScheme: colorScheme)
     }
@@ -585,14 +578,14 @@ private struct KeycapCell: View {
     private var keyContent: some View {
         let primaryTextColor: Color = isPressed
             ? .white
-            : (colorScheme == .dark ? Color.white.opacity(0.93) : Color.black.opacity(0.86))
+            : (colorScheme == .dark ? Color.white.opacity(0.94) : Color.black.opacity(0.87))
         let secondaryTextColor: Color = isPressed
             ? Color.white.opacity(0.85)
             : Color.secondary
 
         switch spec.labelStyle {
         case .letter(let char):
-            VStack(spacing: 1) {
+            VStack(spacing: 1.5) {
                 HStack(spacing: 2) {
                     if visual?.requiresShift == true && !isPressed {
                         Text("⇧")
@@ -604,13 +597,13 @@ private struct KeycapCell: View {
                             .foregroundStyle(accentColor ?? .secondary)
                     }
                     Text(shiftHeld ? char.uppercased() : char)
-                        .font(.system(size: max(12, min(16, height * 0.32)), weight: visual != nil ? .semibold : .medium, design: .rounded))
+                        .font(.system(size: max(13, min(17, height * 0.33)), weight: visual != nil ? .semibold : .medium, design: .rounded))
                         .foregroundStyle(primaryTextColor)
                 }
 
                 if let micro = visual?.microHint, !micro.isEmpty {
                     Text(micro)
-                        .font(.system(size: max(8.5, min(10, height * 0.19)), weight: .semibold))
+                        .font(.system(size: max(8.5, min(10.5, height * 0.19)), weight: .semibold))
                         .foregroundStyle(isPressed ? .white : (accentColor ?? .secondary))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -618,61 +611,81 @@ private struct KeycapCell: View {
             }
 
         case .dual(let primary, let shifted):
-            VStack(spacing: 0) {
-                Text(shifted)
-                    .font(.system(size: max(8.5, min(10.5, height * 0.21)), weight: (shiftHeld || visual?.requiresShift == true) ? .bold : .regular, design: .rounded))
-                    .foregroundStyle((shiftHeld || visual?.requiresShift == true) ? (accentColor ?? primaryTextColor) : secondaryTextColor)
+            // Clean 2-tier Apple keycap layout: subtle top-left shifted glyph + bold center primary + neat bottom micro-hint
+            ZStack {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(shifted)
+                            .font(.system(size: max(8.5, min(10, height * 0.19)), weight: (shiftHeld || visual?.requiresShift == true) ? .bold : .regular, design: .rounded))
+                            .foregroundStyle((shiftHeld || visual?.requiresShift == true) ? (accentColor ?? primaryTextColor) : secondaryTextColor)
+                        Spacer(minLength: 0)
+                    }
+                    Spacer(minLength: 0)
+                }
 
-                Text(primary)
-                    .font(.system(size: max(11, min(14, height * 0.27)), weight: .medium, design: .rounded))
-                    .foregroundStyle(primaryTextColor)
+                VStack(spacing: 1) {
+                    Text(primary)
+                        .font(.system(size: max(12.5, min(15.5, height * 0.29)), weight: visual != nil ? .semibold : .medium, design: .rounded))
+                        .foregroundStyle(primaryTextColor)
+                        .padding(.top, 4)
 
-                if let micro = visual?.microHint, !micro.isEmpty {
-                    Text(micro)
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(isPressed ? .white : (accentColor ?? .secondary))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    if let micro = visual?.microHint, !micro.isEmpty {
+                        Text(micro)
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(isPressed ? .white : (accentColor ?? .secondary))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                 }
             }
 
         case .modifier(let symbol, let label, let alignTrailing):
             VStack(alignment: alignTrailing ? .trailing : .leading, spacing: 1) {
-                if let symbol {
-                    Text(symbol)
-                        .font(.system(size: max(10, min(12.5, height * 0.24)), weight: .medium))
-                        .foregroundStyle(secondaryTextColor)
+                HStack(spacing: 0) {
+                    if !alignTrailing {
+                        if let symbol {
+                            Text(symbol)
+                                .font(.system(size: max(10, min(12.5, height * 0.24)), weight: .medium))
+                                .foregroundStyle(secondaryTextColor)
+                        }
+                        Spacer(minLength: 0)
+                        if let micro = visual?.microHint, !micro.isEmpty {
+                            Text(micro)
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(isPressed ? .white : (accentColor ?? .secondary))
+                        }
+                    } else {
+                        if let micro = visual?.microHint, !micro.isEmpty {
+                            Text(micro)
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(isPressed ? .white : (accentColor ?? .secondary))
+                        }
+                        Spacer(minLength: 0)
+                        if let symbol {
+                            Text(symbol)
+                                .font(.system(size: max(10, min(12.5, height * 0.24)), weight: .medium))
+                                .foregroundStyle(secondaryTextColor)
+                        }
+                    }
                 }
                 Spacer(minLength: 0)
-                HStack(spacing: 3) {
-                    if !alignTrailing, let micro = visual?.microHint, !micro.isEmpty {
-                        Text(micro)
-                            .font(.system(size: 8.5, weight: .bold))
-                            .foregroundStyle(isPressed ? .white : (accentColor ?? .secondary))
-                    }
-                    Text(label)
-                        .font(.system(size: max(8.5, min(10, height * 0.20)), weight: .medium, design: .rounded))
-                        .foregroundStyle(primaryTextColor.opacity(0.85))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.68)
-                    if alignTrailing, let micro = visual?.microHint, !micro.isEmpty {
-                        Text(micro)
-                            .font(.system(size: 8.5, weight: .bold))
-                            .foregroundStyle(isPressed ? .white : (accentColor ?? .secondary))
-                    }
-                }
+                Text(label)
+                    .font(.system(size: max(8.5, min(10.5, height * 0.20)), weight: .medium, design: .rounded))
+                    .foregroundStyle(primaryTextColor.opacity(0.86))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.68)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignTrailing ? .bottomTrailing : .bottomLeading)
 
         case .symbolOnly(let symbol):
             if compactArrow {
-                HStack(spacing: 2) {
+                HStack(spacing: 2.5) {
                     Text(symbol)
-                        .font(.system(size: max(8.5, min(11, height * 0.44)), weight: .semibold))
-                        .foregroundStyle(isPressed ? .white : (visual != nil ? (accentColor ?? primaryTextColor) : primaryTextColor.opacity(0.82)))
+                        .font(.system(size: max(9, min(11.5, height * 0.44)), weight: .semibold))
+                        .foregroundStyle(isPressed ? .white : (visual != nil ? (accentColor ?? primaryTextColor) : primaryTextColor.opacity(0.84)))
                     if let micro = visual?.microHint, !micro.isEmpty {
                         Text(micro)
-                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
                             .foregroundStyle(isPressed ? .white : (accentColor ?? .secondary))
                             .lineLimit(1)
                     }

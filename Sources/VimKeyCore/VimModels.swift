@@ -501,6 +501,7 @@ public struct CompletedCommand: Sendable, Equatable, Identifiable {
 public struct GrammarSnapshot: Sendable, Equatable {
     public let mode: VimMode
     public let sequenceTokens: [KeyToken]
+    public let sequencePhysicalKeys: Set<PhysicalKeyID>
     public let sequenceText: String
     public let phaseBadge: String
     public let headline: String
@@ -509,7 +510,6 @@ public struct GrammarSnapshot: Sendable, Equatable {
     public let hintGroups: [HintGroup]
     public let keyHighlights: [PhysicalKeyID: KeyboardKeyVisual]
     public let dimNonHighlightedKeys: Bool
-    public let lastPressedKey: PhysicalKeyID?
     public let heldModifiers: ModifierSet
     public let lastCompleted: CompletedCommand?
     public let recentHistory: [CompletedCommand]
@@ -526,7 +526,6 @@ public struct GrammarSnapshot: Sendable, Equatable {
         hintGroups: [HintGroup],
         keyHighlights: [PhysicalKeyID: KeyboardKeyVisual],
         dimNonHighlightedKeys: Bool,
-        lastPressedKey: PhysicalKeyID?,
         heldModifiers: ModifierSet,
         lastCompleted: CompletedCommand?,
         recentHistory: [CompletedCommand],
@@ -534,6 +533,7 @@ public struct GrammarSnapshot: Sendable, Equatable {
     ) {
         self.mode = mode
         self.sequenceTokens = sequenceTokens
+        self.sequencePhysicalKeys = Set(sequenceTokens.compactMap(\.physicalKey))
         self.sequenceText = sequenceText
         self.phaseBadge = phaseBadge
         self.headline = headline
@@ -542,7 +542,6 @@ public struct GrammarSnapshot: Sendable, Equatable {
         self.hintGroups = hintGroups
         self.keyHighlights = keyHighlights
         self.dimNonHighlightedKeys = dimNonHighlightedKeys
-        self.lastPressedKey = lastPressedKey
         self.heldModifiers = heldModifiers
         self.lastCompleted = lastCompleted
         self.recentHistory = recentHistory

@@ -32,7 +32,7 @@ public struct NotchIslandView: View {
                 Circle()
                     .fill(isMonitoring ? modeColor : Color.orange.opacity(0.85))
                     .frame(width: 7, height: 7)
-                    .shadow(color: (isMonitoring ? modeColor : Color.orange).opacity(0.7), radius: 3)
+                    .shadow(color: (isMonitoring ? modeColor : Color.orange).opacity(0.75), radius: 3)
 
                 if !snapshot.sequenceText.isEmpty {
                     Text(snapshot.sequenceText)
@@ -59,13 +59,13 @@ public struct NotchIslandView: View {
             HStack(spacing: 5) {
                 Text(rightWingLabel)
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(isHovering ? 0.95 : 0.68))
+                    .foregroundStyle(Color.white.opacity(isHovering ? 0.96 : 0.70))
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(isHovering ? 1.0 : 0.65))
+                    .foregroundStyle(Color.white.opacity(isHovering ? 1.0 : 0.68))
                     .offset(y: isHovering ? 1 : 0)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -74,13 +74,13 @@ public struct NotchIslandView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             shape
-                .fill(Color.black.opacity(metrics.hasPhysicalNotch ? 0.98 : 0.90))
+                .fill(Color.black.opacity(metrics.hasPhysicalNotch ? 0.98 : 0.92))
                 .overlay {
                     shape.strokeBorder(
                         LinearGradient(
                             colors: [
                                 Color.clear,
-                                Color.white.opacity(isHovering ? 0.28 : 0.14)
+                                Color.white.opacity(isHovering ? 0.30 : 0.15)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -88,23 +88,44 @@ public struct NotchIslandView: View {
                         lineWidth: 0.9
                     )
                 }
-                .shadow(color: Color.black.opacity(isHovering ? 0.48 : 0.30), radius: isHovering ? 12 : 6, y: 3)
+                .shadow(color: Color.black.opacity(isHovering ? 0.50 : 0.30), radius: isHovering ? 12 : 6, y: 3)
         }
+        .clipShape(shape)
         .contentShape(shape)
         .onHover { hovering in
-            withAnimation(.spring(response: 0.24, dampingFraction: 0.78)) {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
                 isHovering = hovering
             }
         }
         .onTapGesture {
             controller.expandFromNotch()
         }
-        .help("点击从刘海屏展开 VimKey 键盘提示器")
+        .contextMenu {
+            Button("展开 VimKey (⌃⌥V)") {
+                controller.expandFromNotch()
+            }
+            if controller.onlyMonitorEditors && !controller.isMonitoringCurrentApp && !controller.frontmostAppName.isEmpty {
+                Button("将「\(controller.frontmostAppName)」加入编辑器白名单") {
+                    controller.allowCurrentFrontmostApp()
+                }
+            }
+            Divider()
+            ForEach(CompanionDisplayStyle.allCases) { style in
+                Button("切换为：\(style.chineseLabel)") {
+                    controller.setDisplayStyle(style)
+                }
+            }
+            Divider()
+            Button("隐藏到菜单栏") {
+                controller.hideCurrentWindow()
+            }
+        }
+        .help("点击或按 ⌃⌥V 从刘海屏展开 VimKey（右键可快捷操作）")
     }
 
     private var rightWingLabel: String {
         if isHovering {
-            return "展开 VimKey"
+            return "展开 ⌃⌥V"
         }
         if !controller.frontmostAppName.isEmpty && !controller.isMonitoringCurrentApp {
             return controller.frontmostAppName

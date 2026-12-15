@@ -130,15 +130,11 @@ public final class WindowManager {
         panel.isMovableByWindowBackground = (style == .floating && !isCollapsedInNotch)
         panel.hasShadow = !isCollapsedInNotch && (style != .immersive)
 
-        // Window level:
-        // - Collapsed Notch Pill sits cleanly at the menu bar / notch layer without blocking apps underneath.
-        // - Expanded Floating/NotchDrop respects `alwaysOnTop` (or drops to .normal when user disables always-on-top).
-        if isCollapsedInNotch {
-            panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
-        } else if style == .immersive {
-            panel.level = alwaysOnTop ? .floating : .normal
-        } else {
-            panel.level = alwaysOnTop ? .floating : .normal
+        let targetLevel: NSWindow.Level = isCollapsedInNotch
+            ? NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
+            : (alwaysOnTop ? .floating : .normal)
+        if panel.level != targetLevel {
+            panel.level = targetLevel
         }
 
         let targetFrame = computeFrame(
@@ -169,20 +165,23 @@ public final class WindowManager {
             }
             isVisible = true
         } else {
-            if animated {
-                NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = isCollapsedInNotch ? 0.28 : 0.34
-                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0.0, 1.0)
-                    panel.animator().setFrame(targetFrame, display: true)
+            let frameChanged = !panel.frame.equalTo(targetFrame)
+            if frameChanged {
+                if animated {
+                    NSAnimationContext.runAnimationGroup { ctx in
+                        ctx.duration = isCollapsedInNotch ? 0.28 : 0.34
+                        ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0.0, 1.0)
+                        panel.animator().setFrame(targetFrame, display: true)
+                    }
+                } else {
+                    panel.setFrame(targetFrame, display: true)
                 }
-            } else {
-                panel.setFrame(targetFrame, display: true)
             }
 
             if effectiveFocus {
                 NSApp.activate(ignoringOtherApps: true)
                 panel.makeKeyAndOrderFront(nil)
-            } else {
+            } else if frameChanged || panel.level == targetLevel {
                 panel.orderFrontRegardless()
             }
         }

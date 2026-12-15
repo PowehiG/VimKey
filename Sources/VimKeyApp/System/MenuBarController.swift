@@ -7,45 +7,52 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private weak var controller: AppController?
 
+    private let filledIcon: NSImage?
+    private let outlineIcon: NSImage?
+    private var lastMode: VimMode?
+    private var lastVisible: Bool?
+    private var lastHasExternal: Bool?
+
     public init(controller: AppController) {
         self.controller = controller
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        self.filledIcon = NSImage(systemSymbolName: "keyboard.fill", accessibilityDescription: "VimKey")?
+            .withSymbolConfiguration(config)
+        self.filledIcon?.isTemplate = true
+        self.outlineIcon = NSImage(systemSymbolName: "keyboard", accessibilityDescription: "VimKey")?
+            .withSymbolConfiguration(config)
+        self.outlineIcon?.isTemplate = true
+
         super.init()
-        configureButton()
+        statusItem.button?.image = outlineIcon
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
     }
 
     public func updateBadge(mode: VimMode, isVisible: Bool, hasExternal: Bool) {
-        guard let button = statusItem.button else { return }
-        let symbolName = isVisible ? "keyboard.fill" : "keyboard"
-        if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "VimKey") {
-            let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-            button.image = image.withSymbolConfiguration(config)
-            button.image?.isTemplate = true
+        // Fast-path diff: avoid AppKit image/tooltip churn on every keystroke!
+        guard mode != lastMode || isVisible != lastVisible || hasExternal != lastHasExternal else {
+            return
         }
-        button.toolTip = hasExternal
-            ? "VimKey · \(mode.badgeTitle)（已连接外接屏）"
-            : "VimKey · \(mode.badgeTitle)（单屏待机）"
-    }
+        lastMode = mode
+        lastVisible = isVisible
+        lastHasExternal = hasExternal
 
-    private func configureButton() {
         guard let button = statusItem.button else { return }
-        if let image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: "VimKey") {
-            let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-            button.image = image.withSymbolConfiguration(config)
-            button.image?.isTemplate = true
-        }
+        button.image = isVisible ? filledIcon : outlineIcon
+        button.toolTip = hasExternal
+            ? "VimKey · \(mode.badgeTitle)（已连接外接屏 · ⌃⌥V 切换刘海收展）"
+            : "VimKey · \(mode.badgeTitle)（单屏待机 · ⌃⌥V 开启预览）"
     }
 
     public func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         guard let controller else { return }
 
-        // Header status
-        let statusItemTitle = controller.displayTopology.statusSummary
-        let statusEntry = NSMenuItem(title: statusItemTitle, action: nil, keyEquivalent: "")
+        let statusEntry = NSMenuItem(title: controller.displayTopology.statusSummary, action: nil, keyEquivalent: "")
         statusEntry.isEnabled = false
         menu.addItem(statusEntry)
 
@@ -59,7 +66,6 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        // Visibility / Preview toggle
         if controller.displayTopology.shouldAutoShowOnBuiltIn {
             let toggleTitle = controller.isWindowVisible ? "暂时隐藏副屏提示器" : "在 Mac 原生屏显示提示器"
             let item = NSMenuItem(title: toggleTitle, action: #selector(toggleExternalVisibility), keyEquivalent: "v")
@@ -73,7 +79,6 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             menu.addItem(item)
         }
 
-        // Display style items
         menu.addItem(.separator())
 
         let notchItem = NSMenuItem(title: "窗口形态：灵动刘海（非编辑器自动缩回）", action: #selector(selectNotchIsland), keyEquivalent: "1")
@@ -92,13 +97,12 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(immersiveItem)
 
         if controller.isWindowVisible {
-            let notchToggleTitle = controller.isCollapsedInNotch ? "从刘海屏展开界面" : "立即缩回上方刘海屏"
+            let notchToggleTitle = controller.isCollapsedInNotch ? "从刘海屏展开界面 (⌃⌥V)" : "立即缩回上方刘海屏 (⌃⌥V)"
             let notchToggle = NSMenuItem(title: notchToggleTitle, action: #selector(toggleNotchCollapse), keyEquivalent: "n")
             notchToggle.target = self
             menu.addItem(notchToggle)
         }
 
-        // Practice keyboard input toggle
         menu.addItem(.separator())
         let practiceItem = NSMenuItem(
             title: "本地练习输入（无需辅助功能即可打字测试）",
@@ -113,7 +117,6 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         resetItem.target = self
         menu.addItem(resetItem)
 
-        // Accessibility permission status
         menu.addItem(.separator())
         switch controller.monitorStatus {
         case .active(let backend):
@@ -142,51 +145,16 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(quitItem)
     }
 
-    @objc private func toggleExternalVisibility() {
-        controller?.toggleExternalDisplayVisibility()
-    }
-
-    @objc private func toggleSingleScreenPreview() {
-        controller?.toggleSingleScreenPreview()
-    }
-
-    @objc private func selectNotchIsland() {
-        controller?.setDisplayStyle(.notchIsland)
-    }
-
-    @objc private func selectImmersive() {
-        controller?.setDisplayStyle(.immersive)
-    }
-
-    @objc private func selectFloating() {
-        controller?.setDisplayStyle(.floating)
-    }
-
-    @objc private func toggleNotchCollapse() {
-        controller?.toggleNotchCollapse()
-    }
-
-    @objc private func togglePracticeInput() {
-        controller?.toggleLocalPracticeInput()
-    }
-
-    @objc private func resetNormal() {
-        controller?.resetToNormal()
-    }
-
-    @objc private func openAccessibility() {
-        controller?.requestAccessibilityPermission()
-    }
-
-    @objc private func openInputMonitoring() {
-        controller?.openInputMonitoringSettings()
-    }
-
-    @objc private func recheckPermission() {
-        controller?.recheckPermissionNow()
-    }
-
-    @objc private func quitApp() {
-        NSApp.terminate(nil)
-    }
+    @objc private func toggleExternalVisibility() { controller?.toggleExternalDisplayVisibility() }
+    @objc private func toggleSingleScreenPreview() { controller?.toggleSingleScreenPreview() }
+    @objc private func selectNotchIsland() { controller?.setDisplayStyle(.notchIsland) }
+    @objc private func selectImmersive() { controller?.setDisplayStyle(.immersive) }
+    @objc private func selectFloating() { controller?.setDisplayStyle(.floating) }
+    @objc private func toggleNotchCollapse() { controller?.toggleNotchCollapse() }
+    @objc private func togglePracticeInput() { controller?.toggleLocalPracticeInput() }
+    @objc private func resetNormal() { controller?.resetToNormal() }
+    @objc private func openAccessibility() { controller?.requestAccessibilityPermission() }
+    @objc private func openInputMonitoring() { controller?.openInputMonitoringSettings() }
+    @objc private func recheckPermission() { controller?.recheckPermissionNow() }
+    @objc private func quitApp() { NSApp.terminate(nil) }
 }
