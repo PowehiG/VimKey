@@ -6,6 +6,8 @@
 *A native Apple-aesthetic Vim grammar HUD & interactive MacBook keyboard companion for macOS.*
 
 [![macOS](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/)
+[![Arch](https://img.shields.io/badge/Arch-Apple%20Silicon%20%2B%20Intel-1D1D1F)](https://github.com/PowehiG/VimKey/releases/latest)
+[![Release](https://img.shields.io/github/v/release/PowehiG/VimKey?color=0A84FF)](https://github.com/PowehiG/VimKey/releases/latest)
 [![Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20AppKit-F05138?logo=swift&logoColor=white)](https://www.swift.org/)
 [![CI](https://github.com/PowehiG/VimKey/actions/workflows/ci.yml/badge.svg)](https://github.com/PowehiG/VimKey/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-30D158.svg)](LICENSE)
@@ -53,11 +55,32 @@
 
 ## 快速开始 / Quick Start
 
-### 环境要求 / Requirements
-- macOS 14.0 (Sonoma) 或更高版本（推荐 Apple Silicon MacBook）
-- Xcode Command Line Tools (`xcode-select --install`)
+### 方式一：直接下载安装包（推荐）/ Download Prebuilt App
 
-### 构建与运行 / Build & Run
+前往 [GitHub Releases](https://github.com/PowehiG/VimKey/releases/latest) 下载 **Universal 通用安装包**（同时提供 `.dmg` 与 `.zip`）：
+
+- **DMG 安装包**：打开 `VimKey-v*-macOS-universal.dmg`，将 `VimKey.app` 拖入 `Applications` 文件夹即可。
+- **ZIP 压缩包**：解压 `VimKey-v*-macOS-universal.zip`，将 `VimKey.app` 移至 `/Applications` 目录。
+
+> **首次打开提示（未公证开源应用）**：由于本项目为免费开源应用、使用本地自签名（未购买 Apple Developer 公证证书），首次从浏览器下载打开时 macOS 可能提示“无法验证开发者”或“已损坏”。在终端执行一次以下命令移除下载隔离属性即可正常启动：
+> ```bash
+> xattr -cr /Applications/VimKey.app
+> open /Applications/VimKey.app
+> ```
+
+### 支持的 Mac 型号与系统 / Supported Mac Models
+
+安装包采用 **Universal Binary（`arm64` + `x86_64`）**，要求 **macOS 14.0 (Sonoma) 及以上**：
+
+| 机型分类 | 支持的具体型号 | 功能适配情况 |
+| :--- | :--- | :--- |
+| **Apple Silicon 刘海屏 MacBook（最佳体验）** | MacBook Pro 14" / 16"（M1 / M2 / M3 / M4 系列）<br>MacBook Air 13" / 15"（M2 / M3 / M4 系列） | **完整支持**：原生屏副屏自动弹出 + 物理刘海左右翼贴合「灵动刘海」自动缩回/下放 |
+| **非刘海屏 MacBook** | MacBook Air M1（2020）、MacBook Pro 13"（M1 / M2）<br>Intel MacBook Pro（2018+）、Intel MacBook Air（2020） | **完整支持**：外接屏时自动弹出在内置屏；无物理刘海时自动以顶部「悬浮灵动胶囊」收起 |
+| **桌面级 Mac** | Mac mini / Mac Studio / iMac / Mac Pro（Apple Silicon 及支持 macOS 14+ 的 Intel 机型） | **支持**：可通过菜单栏一键开启「单屏预览 / 练习模式」，支持悬浮玻璃、沉浸全屏与顶部胶囊收起 |
+
+### 方式二：从源码构建 / Build from Source
+
+需要 macOS 14.0+ 与 Xcode Command Line Tools (`xcode-select --install`)：
 
 ```bash
 git clone https://github.com/PowehiG/VimKey.git
@@ -66,8 +89,11 @@ cd VimKey
 # 1. 运行 Vim 语法引擎单元测试
 ./scripts/run_tests.sh
 
-# 2. 编译并打包为原生 macOS 应用 dist/VimKey.app（含自动生成 AppIcon）
+# 2. 编译并打包为原生 macOS 应用 dist/VimKey.app（加 --universal 可打通用双架构包）
 ./scripts/build_app.sh
+
+# （可选）一键测试 + 构建 Universal 二进制并产出 .dmg / .zip / SHA256SUMS.txt
+./scripts/package_release.sh 1.0.0
 
 # 3. 正式启动（外接拓展屏时自动在 Mac 原生屏显示，单屏静默驻留菜单栏）
 open dist/VimKey.app
@@ -75,8 +101,6 @@ open dist/VimKey.app
 # （可选）单屏环境下直接弹出预览 & 本地练习窗口
 ./dist/VimKey.app/Contents/MacOS/VimKey --preview
 ```
-
-> 也可以将 `dist/VimKey.app` 拖入 `/Applications` 目录像普通 macOS 应用一样启动。
 
 ---
 
