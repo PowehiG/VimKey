@@ -10,8 +10,9 @@ TARGET="${ARCH}-apple-macosx14.0"
 mkdir -p "$BUILD_DIR"
 
 VFS_FLAGS=()
+DEV_DIR="$(xcode-select -p 2>/dev/null || true)"
 CLT_SWIFT_INC="/Library/Developer/CommandLineTools/usr/include/swift"
-if [[ -f "$CLT_SWIFT_INC/module.modulemap" && -f "$CLT_SWIFT_INC/bridging.modulemap" ]]; then
+if [[ "$DEV_DIR" == "/Library/Developer/CommandLineTools"* && -f "$CLT_SWIFT_INC/module.modulemap" && -f "$CLT_SWIFT_INC/bridging.modulemap" ]]; then
   : > "$BUILD_DIR/empty.modulemap"
   cat > "$BUILD_DIR/clt_fix.yaml" <<EOF
 version: 0
@@ -27,7 +28,7 @@ EOF
 fi
 
 echo "==> Compiling VimKeyCore test runner..."
-swiftc "${VFS_FLAGS[@]}" \
+swiftc ${VFS_FLAGS[@]+"${VFS_FLAGS[@]}"} \
   -parse-as-library \
   -target "$TARGET" \
   -sdk "$SDK_PATH" \

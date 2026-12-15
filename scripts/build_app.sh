@@ -23,8 +23,9 @@ mkdir -p "$BUILD_ROOT"
 
 # Auto-workaround for macOS CommandLineTools duplicate SwiftBridging modulemap bug
 VFS_FLAGS=()
+DEV_DIR="$(xcode-select -p 2>/dev/null || true)"
 CLT_SWIFT_INC="/Library/Developer/CommandLineTools/usr/include/swift"
-if [[ -f "$CLT_SWIFT_INC/module.modulemap" && -f "$CLT_SWIFT_INC/bridging.modulemap" ]]; then
+if [[ "$DEV_DIR" == "/Library/Developer/CommandLineTools"* && -f "$CLT_SWIFT_INC/module.modulemap" && -f "$CLT_SWIFT_INC/bridging.modulemap" ]]; then
   : > "$BUILD_ROOT/empty.modulemap"
   cat > "$BUILD_ROOT/clt_fix.yaml" <<EOF
 version: 0
@@ -46,7 +47,7 @@ build_arch() {
   mkdir -p "$arch_dir"
 
   echo "==> Compiling VimKeyCore static library ($target, release)..."
-  swiftc "${VFS_FLAGS[@]}" \
+  swiftc ${VFS_FLAGS[@]+"${VFS_FLAGS[@]}"} \
     -O \
     -parse-as-library \
     -static \
@@ -60,7 +61,7 @@ build_arch() {
     -emit-module-path "$arch_dir/VimKeyCore.swiftmodule"
 
   echo "==> Compiling standalone VimKeyApp executable ($target, release)..."
-  swiftc "${VFS_FLAGS[@]}" \
+  swiftc ${VFS_FLAGS[@]+"${VFS_FLAGS[@]}"} \
     -O \
     -parse-as-library \
     -target "$target" \
@@ -101,7 +102,7 @@ if [[ -f "$ROOT_DIR/scripts/generate_icon.swift" ]]; then
   ICONSET_DIR="$BUILD_ROOT/AppIcon.iconset"
   rm -rf "$ICONSET_DIR"
   mkdir -p "$ICONSET_DIR"
-  swiftc "${VFS_FLAGS[@]}" -O -target "${HOST_ARCH}-apple-macosx14.0" -sdk "$SDK_PATH" -framework AppKit \
+  swiftc ${VFS_FLAGS[@]+"${VFS_FLAGS[@]}"} -O -target "${HOST_ARCH}-apple-macosx14.0" -sdk "$SDK_PATH" -framework AppKit \
     "$ROOT_DIR/scripts/generate_icon.swift" -o "$BUILD_ROOT/generate_icon"
   "$BUILD_ROOT/generate_icon" "$ICONSET_DIR"
   if ! iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/AppIcon.icns" 2>/dev/null; then
